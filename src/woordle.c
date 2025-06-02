@@ -3,32 +3,9 @@
 #include <stdio.h>
 #include <ctype.h>
 #include <string.h>
+#include "woordle.h"
 
-// We start by redefining the Trie data structure as we did in the diction.h
-typedef struct TrieNode Trie;
-// Then we declare the  functions again.
-Trie *create(void);
-void insert(Trie *root, const char *word);
-bool lookup(Trie *root, const char *word);
-void destroy(Trie *root);
-
-// Feedback results (including quantum version)
-typedef enum {
-    CORRECT,
-    WRONGPOS,
-    WRONG,
-    QCORRECT,
-    QWRONGPOS
-} feedback_result;
-
-// We then declare the functions that are to be used in woordle.c as told in the instructions.
-Trie *generateDict(const char *filename, int k, char *selected1, char *selected2);
-char *guess(Trie *dict, int k);
-feedback_result *getFeedback(const char *guess, const char *word1, const char *word2, int k);
-void printFeedback(const feedback_result *f, int k);
-bool checkWin(const feedback_result *f, int k);
-
-// The implementation for the quantum part. We want to check if the two words we get are disjoint.
+// We want to check if the two selected words are disjoint.
 bool disjoint(const char *a, const char *b, int k) {
     bool used[26] = {false};
     for (int i = 0; i < k; i++) used[a[i] - 'a'] = true;
@@ -39,88 +16,84 @@ bool disjoint(const char *a, const char *b, int k) {
 // We start by implementing the generateDict function.
 Trie *generateDict(const char *filename, int k, char *selected1, char *selected2) {
     FILE *fp = fopen(filename, "r");
-    if (!fp) return NULL;
+    if (!fp) return NULL; // open the file and check if it exists
 
-    Trie *dict = create();
+    Trie *dict = create(); // create the trie
     int count = 0, capacity = 16;
-    char **words = malloc(capacity * sizeof(char *));
-    if (!words) {
+    char **words_arr = malloc(capacity * sizeof(char *));
+    if (!words_arr) {
         fclose(fp);
         return NULL;
     }
 
-    char buffer[128];
-    while (fgets(buffer, sizeof(buffer), fp)) {
-        char *newline = strchr(buffer, '\n');
+    char word_arr[128]; // temporary buffer for each word
+    while (fgets(word_arr, sizeof(word_arr), fp)) {
+        char *newline = strchr(word_arr, '\n'); // remove newline
         if (newline) *newline = '\0';
-        if ((int)strlen(buffer) != k) continue;
+        if ((int)strlen(word_arr) != k) continue; // skip if word is not of length k
 
-        insert(dict, buffer);
+        insert(dict, word_arr); // insert into Trie
 
         if (count >= capacity) {
-            char **tmp = realloc(words, 2 * capacity * sizeof(char *));
+            char **tmp = realloc(words_arr, 2 * capacity * sizeof(char *));
             if (!tmp) {
-                for (int i = 0; i < count; i++) free(words[i]);
-                free(words);
                 fclose(fp);
                 return NULL;
             }
-            words = tmp;
+            words_arr = tmp;
             capacity *= 2;
         }
 
-        words[count++] = strdup(buffer);
+        words_arr[count++] = strdup(word_arr); // copy word into array
     }
 
     fclose(fp);
 
     if (count == 0) {
-        free(words);
+        free(words_arr);
         return dict;
     }
 
-    // Safely copy selected1 from words[]
-    int a = drand48() * count;
-    if (selected1) strncpy(selected1, words[a], k + 1);
+    int a = drand48() * count; // pick a random word
+    if (selected1) strncpy(selected1, words_arr[a], k + 1);
 
-    // Now select disjoint selected2 word
+    // Pick second word which is disjoint
     if (selected2) {
         int tries = 1000;
         while (tries--) {
             int b = drand48() * count;
-            if (disjoint(selected1, words[b], k)) {
-                strncpy(selected2, words[b], k + 1);
+            if (disjoint(selected1, words_arr[b], k)) {
+                strncpy(selected2, words_arr[b], k + 1);
                 break;
             }
         }
     }
 
-    // Cleanup
-    for (int i = 0; i < count; i++) free(words[i]);
-    free(words);
+    for (int i = 0; i < count; i++) free(words_arr[i]);
+    free(words_arr);
 
     return dict;
 }
 
-
-// We now move to the second subtask i.e woordle.c.
+// We now move to the second subtask i.e guess function.
 char *guess(Trie *dict, int k) {
-    char input[128];
+    char word_arr[128]; // input buffer
     printf("What is your guess?: ");
     while (true) {
-        if (!fgets(input, sizeof(input), stdin)) continue;
-        char *newline = strchr(input, '\n');
+        if (!fgets(word_arr, sizeof(word_arr), stdin)) continue;
+        char *newline = strchr(word_arr, '\n');
         if (newline) *newline = '\0';
 
-        for (int i = 0; input[i]; i++) input[i] = tolower(input[i]);
-        if ((int)strlen(input) != k) {
+        for (int i = 0; word_arr[i]; i++) word_arr[i] = tolower(word_arr[i]);
+
+        if ((int)strlen(word_arr) != k) {
             printf("Invalid word. Try again: ");
             continue;
         }
 
         bool valid = true;
         for (int i = 0; i < k; i++) {
-            if (!isalpha(input[i])) valid = false;
+            if (!isalpha(word_arr[i])) valid = false;
         }
 
         if (!valid) {
@@ -128,17 +101,16 @@ char *guess(Trie *dict, int k) {
             continue;
         }
 
-        if (!dict || lookup(dict, input)) break;
+        if (!dict || lookup(dict, word_arr)) break;
         else printf("Invalid word. Try again: ");
     }
 
-    char *copy = malloc(strlen(input) + 1);
-    strcpy(copy, input);
+    char *copy = malloc(strlen(word_arr) + 1);
+    strcpy(copy, word_arr);
     return copy;
 }
 
-
-// We now compare the user's guess with the correct words and generate feedback
+// Compare guess with actual words and generate feedback.
 feedback_result *getFeedback(const char *g, const char *w1, const char *w2, int k) {
     feedback_result *res = malloc(sizeof(feedback_result) * k);
     if (!res) return NULL;
@@ -158,7 +130,6 @@ feedback_result *getFeedback(const char *g, const char *w1, const char *w2, int 
 
     for (int i = 0; i < k; i++) {
         if (res[i] != WRONG) continue;
-
         for (int j = 0; j < k; j++) {
             if (!marked1[j] && g[i] == w1[j]) {
                 res[i] = (w2) ? QWRONGPOS : WRONGPOS;
@@ -181,7 +152,7 @@ feedback_result *getFeedback(const char *g, const char *w1, const char *w2, int 
     return res;
 }
 
-// Now we print feedback in emoji symbols
+// Print the feedback using emoji blocks.
 void printFeedback(const feedback_result *f, int k) {
     printf("Result: ");
     for (int i = 0; i < k; i++) {
@@ -196,7 +167,7 @@ void printFeedback(const feedback_result *f, int k) {
     printf("\n");
 }
 
-// Check if the user has guessed all letters correctly
+// Check if the player has won (all letters are correct)
 bool checkWin(const feedback_result *f, int k) {
     for (int i = 0; i < k; i++) {
         if (f[i] != CORRECT && f[i] != QCORRECT) return false;

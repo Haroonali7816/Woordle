@@ -2,26 +2,8 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <time.h>
-
-// Forward declaration only — tells compiler the struct exists elsewhere
-struct TrieNode;
-typedef struct TrieNode Trie;
-
-// Forward declaration only — enum defined elsewhere
-enum feedback_result;
-typedef enum feedback_result feedback_result;
-
-// Declare external functions — only declarations, not definitions
-extern Trie *create(void);
-extern void insert(Trie *root, const char *word);
-extern bool lookup(Trie *root, const char *word);
-extern void destroy(Trie *root);
-
-extern Trie *generateDict(char *filename, int k, char *selected1, char *selected2);
-extern char *guess(Trie *dict, int k);
-extern feedback_result *getFeedback(char *guess, char *word1, char *word2, int k);
-extern void printFeedback(feedback_result *f, int k);
-extern bool checkWin(feedback_result *f, int k);
+#include "woordle.h"
+#include "diction.h"
 
 int main(int argc, char **argv) {
     if (argc < 3) {
