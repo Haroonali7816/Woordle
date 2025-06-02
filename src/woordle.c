@@ -5,11 +5,7 @@
 #include <string.h>
 
 // We start by redefining the Trie data structure as we did in the diction.h
-typedef struct TrieNode {
-    bool is_end;
-    struct TrieNode *children[26];
-} Trie;
-
+typedef struct TrieNode Trie;
 // Then we declare the  functions again.
 Trie *create(void);
 void insert(Trie *root, const char *word);
@@ -43,9 +39,8 @@ bool disjoint(const char *a, const char *b, int k) {
 // We start by implementing the generateDict function.
 Trie *generateDict(const char *filename, int k, char *selected1, char *selected2) {
     FILE *fp = fopen(filename, "r");
-    if (!fp) return NULL; // we open the file and if it doesn't exist we return NULL.
+    if (!fp) return NULL;
 
-    // we then create a Trie and dynamically allocate memory to store the random words.
     Trie *dict = create();
     int count = 0, capacity = 16;
     char **words = malloc(capacity * sizeof(char *));
@@ -54,13 +49,13 @@ Trie *generateDict(const char *filename, int k, char *selected1, char *selected2
         return NULL;
     }
 
-    char word_arr[128]; // make a character array to store the random words generated.
-    while (fgets(word_arr, sizeof(word_arr), fp)) {
-        char *newline = strchr(word_arr, '\n'); // we remove the newline character.
+    char buffer[128];
+    while (fgets(buffer, sizeof(buffer), fp)) {
+        char *newline = strchr(buffer, '\n');
         if (newline) *newline = '\0';
-        if ((int)strlen(word_arr) != k) continue; // we also ignore those words whose length doesn't match k.
+        if ((int)strlen(buffer) != k) continue;
 
-        insert(dict, word_arr); // we insert the new word to dictionary
+        insert(dict, buffer);
 
         if (count >= capacity) {
             char **tmp = realloc(words, 2 * capacity * sizeof(char *));
@@ -74,56 +69,58 @@ Trie *generateDict(const char *filename, int k, char *selected1, char *selected2
             capacity *= 2;
         }
 
-        words[count++] = strdup(word_arr);
+        words[count++] = strdup(buffer);
     }
 
-    fclose(fp); // we close the file after reading.
+    fclose(fp);
 
     if (count == 0) {
         free(words);
         return dict;
     }
 
-    int a = drand48() * count; // we generate a random number a and copy it to selected1
-    if (selected1) strcpy(selected1, words[a]);
+    // Safely copy selected1 from words[]
+    int a = drand48() * count;
+    if (selected1) strncpy(selected1, words[a], k + 1);
 
-    // we must choose a second word that is disjoint from the first one.
+    // Now select disjoint selected2 word
     if (selected2) {
         int tries = 1000;
         while (tries--) {
             int b = drand48() * count;
             if (disjoint(selected1, words[b], k)) {
-                strcpy(selected2, words[b]);
+                strncpy(selected2, words[b], k + 1);
                 break;
             }
         }
     }
 
+    // Cleanup
     for (int i = 0; i < count; i++) free(words[i]);
     free(words);
 
     return dict;
 }
 
+
 // We now move to the second subtask i.e woordle.c.
 char *guess(Trie *dict, int k) {
-    static char word_arr[128]; // static so it persists after function returns
+    char input[128];
     printf("What is your guess?: ");
     while (true) {
-        if (!fgets(word_arr, sizeof(word_arr), stdin)) continue;
-        char *newline = strchr(word_arr, '\n');
+        if (!fgets(input, sizeof(input), stdin)) continue;
+        char *newline = strchr(input, '\n');
         if (newline) *newline = '\0';
 
-        for (int i = 0; word_arr[i]; i++) word_arr[i] = tolower(word_arr[i]); // convert all characters to lowercase.
-
-        if ((int)strlen(word_arr) != k) { // if the word length is not k, reject it.
+        for (int i = 0; input[i]; i++) input[i] = tolower(input[i]);
+        if ((int)strlen(input) != k) {
             printf("Invalid word. Try again: ");
             continue;
         }
 
         bool valid = true;
         for (int i = 0; i < k; i++) {
-            if (!isalpha(word_arr[i])) valid = false; // if user inputs anything other than 'a-z', reject it.
+            if (!isalpha(input[i])) valid = false;
         }
 
         if (!valid) {
@@ -131,11 +128,15 @@ char *guess(Trie *dict, int k) {
             continue;
         }
 
-        if (!dict || lookup(dict, word_arr)) break;
+        if (!dict || lookup(dict, input)) break;
         else printf("Invalid word. Try again: ");
     }
-    return word_arr;
+
+    char *copy = malloc(strlen(input) + 1);
+    strcpy(copy, input);
+    return copy;
 }
+
 
 // We now compare the user's guess with the correct words and generate feedback
 feedback_result *getFeedback(const char *g, const char *w1, const char *w2, int k) {
